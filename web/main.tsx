@@ -4,7 +4,9 @@ import { createRoot } from "react-dom/client";
 import {
   Sun,
   Moon,
-  Scan,
+  Search,
+  ChevronLeft,
+  ChevronRight,
   Upload,
   ArrowRight,
   ShieldCheck,
@@ -19,12 +21,27 @@ import { Lab, type Data, type Case } from "./lab";
 import { Viewer } from "./viewer";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./workspace.css";
 
 const pages = ["Analyze", "Case library", "Model lab", "Learn"];
 function App({ d }: { d: Data }) {
-  const [dark, toggle] = useState(false);
+  const [dark, toggle] = useState(() => {
+    try {
+      return localStorage.getItem("dermalens-theme") === "dark";
+    } catch {
+      return false;
+    }
+  });
+  const [search, query] = useState("");
+  const cases = [2, 0, 5, 6, 10, 9, 12, 1, 3, 4, 7, 8, 11, 13].map(
+    (i) => d.cases[i],
+  );
+  const rail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
+    try {
+      localStorage.setItem("dermalens-theme", dark ? "dark" : "light");
+    } catch {}
   }, [dark]);
   const [page, go] = useState(0),
     [item, pick] = useState(d.cases[2]),
@@ -51,22 +68,51 @@ function App({ d }: { d: Data }) {
     upload(null);
     visit(0);
   }
+  const position = cases.indexOf(item);
+  function step(direction: number) {
+    pick(cases[(position + direction + cases.length) % cases.length]);
+  }
+  useEffect(() => {
+    if (page === 0 && !file && rail.current) {
+      const el = rail.current.children[position] as HTMLElement;
+      if (el)
+        rail.current.scrollLeft =
+          el.offsetLeft - (rail.current.clientWidth - el.offsetWidth) / 2;
+    }
+  }, [position, page, file]);
   function outcome(c: Case) {
     const y = d.labels[c.index],
       p = Number(d.models[0].scores[c.index] >= d.threshold);
     return y === p ? "Correct" : y ? "False negative" : "False positive";
   }
+  const matched = cases.filter(
+    (c) =>
+      (filter === "All cases" || outcome(c) === filter) &&
+      [c.id, d.dx[c.index], d.names[d.dx[c.index]]]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  );
   const q = d.cases[(question * 5 + 3) % d.cases.length];
   return (
     <>
       <header>
         <div className="shell">
           <button className="brand" onClick={() => visit(0)}>
-            <span>
-              <Scan />
-              <i />
+            <svg className="mark" viewBox="0 0 42 42" aria-hidden="true">
+              <g fill="currentColor">
+                {Array.from({ length: 7 }, (_, i) => (
+                  <path
+                    key={i}
+                    transform={"rotate(" + (360 / 7) * i + " 21 21)"}
+                    d="M18 2Q24 1 30 4L19 12Q15 15 13 21L11 12Q11 6 18 2Z"
+                  />
+                ))}
+              </g>
+            </svg>
+            <span className="word">
+              Derma<b>Lens</b>
             </span>
-            DermaLens
           </button>
           <button
             className="theme"
@@ -97,16 +143,14 @@ function App({ d }: { d: Data }) {
           </span>
         </div>
       </header>
-      <main className="shell">
+      <main className="shell" data-page={page}>
         {page === 0 && (
           <>
             <div className="intro row">
               <div>
-                <div className="eyebrow">DERMOSCOPY WORKSPACE</div>
                 <h1>Image analysis</h1>
                 <p>
-                  Explore a model’s prediction and the regions that influenced
-                  it.
+                  Compare the original image with the model’s activation map.
                 </p>
               </div>
               {file ? (
@@ -181,6 +225,21 @@ function App({ d }: { d: Data }) {
               </form>
             </dialog>
             <Viewer
+              navigator={
+                !file && (
+                  <div className="navigator">
+                    <button aria-label="Previous case" onClick={() => step(-1)}>
+                      <ChevronLeft />
+                    </button>
+                    <span>
+                      {String(position + 1).padStart(2, "0")} / {cases.length}
+                    </span>
+                    <button aria-label="Next case" onClick={() => step(1)}>
+                      <ChevronRight />
+                    </button>
+                  </div>
+                )
+              }
               key={file ? "upload" : item.id}
               d={d}
               item={item}
@@ -193,19 +252,21 @@ function App({ d }: { d: Data }) {
                 View all {d.cases.length} <ArrowRight />
               </button>
             </div>
-            <div className="strip">
-              {[2, 0, 5, 6, 10, 9, 12]
-                .map((i) => d.cases[i])
-                .map((c) => (
-                  <button
-                    key={c.id}
-                    aria-pressed={!file && item === c}
-                    onClick={() => open(c)}
-                  >
-                    <img src={photo(c.id)} alt={c.id} />
-                    {!file && item === c && <Check />}
-                  </button>
-                ))}
+            <div className="strip" ref={rail}>
+              {cases.map((c, i) => (
+                <button
+                  key={c.id}
+                  aria-pressed={!file && item === c}
+                  onClick={() => {
+                    pick(c);
+                    upload(null);
+                  }}
+                >
+                  <img src={photo(c.id)} alt={c.id} />
+                  <span>Case {String(i + 1).padStart(2, "0")}</span>
+                  {!file && item === c && <Check />}
+                </button>
+              ))}
             </div>
           </>
         )}
@@ -217,9 +278,14 @@ function App({ d }: { d: Data }) {
               collection of successes and mistakes does not represent their
               frequency.
             </p>
-            <div className="tabs filters">
-              {["All cases", "Correct", "False positive", "False negative"].map(
-                (v) => (
+            <div className="librarytools">
+              <div className="tabs filters">
+                {[
+                  "All cases",
+                  "Correct",
+                  "False positive",
+                  "False negative",
+                ].map((v) => (
                   <button
                     key={v}
                     aria-pressed={filter === v}
@@ -227,23 +293,53 @@ function App({ d }: { d: Data }) {
                   >
                     {v}
                   </button>
-                ),
-              )}
+                ))}
+              </div>
+              <label className="search">
+                <Search />
+                <input
+                  type="search"
+                  placeholder="Search label or image ID"
+                  aria-label="Search cases"
+                  value={search}
+                  onChange={(e) => query(e.target.value)}
+                />
+              </label>
             </div>
             <div className="gallery">
-              {d.cases
-                .filter((c) => filter === "All cases" || outcome(c) === filter)
-                .map((c) => (
-                  <button key={c.id} onClick={() => open(c)}>
-                    <img src={photo(c.id)} alt={c.id} />
-                    <small>
-                      {c.id} · {outcome(c)}
-                    </small>
-                    <strong>{d.names[d.dx[c.index]]}</strong>
-                  </button>
-                ))}
+              {matched.map((c) => (
+                <button key={c.id} onClick={() => open(c)}>
+                  <img src={photo(c.id)} alt={c.id} />
+                  <span
+                    className={
+                      "outcome " + (outcome(c) === "Correct" ? "match" : "miss")
+                    }
+                  >
+                    {outcome(c)}
+                  </span>
+                  <strong>{d.names[d.dx[c.index]]}</strong>
+                  <small>
+                    {c.id}
+                    <ArrowRight />
+                  </small>
+                </button>
+              ))}
             </div>
           </>
+        )}
+        {page === 1 && !matched.length && (
+          <section className="empty" role="status">
+            <h2>No matching cases</h2>
+            <p>Try a different label, ID or result.</p>
+            <button
+              onClick={() => {
+                query("");
+                select("All cases");
+              }}
+            >
+              Clear filters
+            </button>
+          </section>
         )}
         {page === 2 && <Lab d={d} />}
         {page === 3 && (
@@ -254,7 +350,7 @@ function App({ d }: { d: Data }) {
               fine-tuned model. These are selected examples, not a diagnostic
               skills assessment.
             </p>
-            <div className="grid">
+            <div className="grid lesson">
               <section>
                 <img className="quiz" src={photo(q.id)} alt="Quiz example" />
               </section>
@@ -262,6 +358,11 @@ function App({ d }: { d: Data }) {
                 <div className="eyebrow">
                   CASE {question + 1} OF {d.cases.length} · {score} CORRECT
                 </div>
+                <progress
+                  aria-label="Quiz progress"
+                  value={question + Number(answer !== undefined)}
+                  max={d.cases.length}
+                />
                 <h2>Which group was assigned?</h2>
                 <p>
                   The positive group includes melanoma, basal cell carcinoma and

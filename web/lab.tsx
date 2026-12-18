@@ -142,6 +142,13 @@ export function Lab({ d }: { d: Data }) {
         .then((v) => update((prev) => ({ ...prev, [k]: v })))
         .catch(() => warn(true));
   }, []);
+  const groups = [
+    { label: "True positives", value: c.tp, color: "#078878" },
+    { label: "True negatives", value: c.tn, color: "#599bc7" },
+    { label: "False positives", value: c.fp, color: "#df9647" },
+    { label: "False negatives", value: c.fn, color: "#ad6384" },
+  ];
+  const total = groups.reduce((v, item) => v + item.value, 0);
   const e = extra.external,
     g = extra.gate;
   return (
@@ -208,27 +215,54 @@ export function Lab({ d }: { d: Data }) {
               </div>
             ))}
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Dataset label</th>
-                <th>Above or at</th>
-                <th>Below</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Positive</td>
-                <td className="good">{c.tp} correct</td>
-                <td>{c.fn} missed</td>
-              </tr>
-              <tr>
-                <td>Negative</td>
-                <td>{c.fp} false alarms</td>
-                <td className="good">{c.tn} correct</td>
-              </tr>
-            </tbody>
-          </table>
+          <div className="row">
+            <strong>Prediction breakdown</strong>
+            <small>{total.toLocaleString()} images</small>
+          </div>
+          <div className="spectrum" aria-hidden="true">
+            {groups.map((g) => (
+              <span
+                key={g.label}
+                style={{
+                  background: g.color,
+                  width: (g.value / total) * 100 + "%",
+                }}
+              />
+            ))}
+          </div>
+          <div className="distribution" aria-live="polite">
+            {groups.map((g) => (
+              <div key={g.label}>
+                <i style={{ background: g.color }} />
+                <b>{g.value}</b>
+                {g.label}
+              </div>
+            ))}
+          </div>
+          <details>
+            <summary>View confusion matrix</summary>
+            <table>
+              <thead>
+                <tr>
+                  <th>Dataset label</th>
+                  <th>Above or at</th>
+                  <th>Below</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Positive</td>
+                  <td className="good">{c.tp} correct</td>
+                  <td>{c.fn} missed</td>
+                </tr>
+                <tr>
+                  <td>Negative</td>
+                  <td>{c.fp} false alarms</td>
+                  <td className="good">{c.tn} correct</td>
+                </tr>
+              </tbody>
+            </table>
+          </details>
           <p>
             The positive group combines melanoma, basal cell carcinoma and the
             mixed AKIEC category.

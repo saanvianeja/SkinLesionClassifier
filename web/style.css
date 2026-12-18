@@ -567,8 +567,7 @@ dialog .wide {
 }
 @media (max-width: 740px) {
   header .shell,
-  .intro,
-  .viewer > .row:first-child {
+  .intro {
     flex-direction: column;
     align-items: flex-start;
     gap: 14px;

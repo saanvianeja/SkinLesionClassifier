@@ -5,7 +5,14 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  ScanLine,
+  Focus,
+  Expand,
+  Shrink,
+  Columns2,
+  ImageIcon,
+  Blend,
+  Activity,
+  Eye,
   Info,
   ArrowUpRight,
 } from "lucide-react";
@@ -38,12 +45,26 @@ export function Viewer({
   item,
   file,
   openLab,
+  navigator,
 }: {
   d: Data;
   item: Case;
   file: File | null;
   openLab: () => void;
+  navigator: React.ReactNode;
 }) {
+  const [expanded, expand] = useState(false);
+  const modal = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (expanded) {
+      modal.current?.showModal();
+      const old = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = old;
+      };
+    }
+  }, [expanded]);
   const [m, model] = useState(0),
     [r, result] = useState<Result>(),
     [error, fail] = useState(""),
@@ -112,7 +133,7 @@ export function Viewer({
       canvas.current
         .getContext("2d")!
         .drawImage(heatmap(r.maps[target]), 0, 0, 560, 560);
-  }, [r, target]);
+  }, [r, target, expanded]);
   const [saving, save] = useState(false);
   async function pdf() {
     if (!r || !img.current) return;
@@ -196,62 +217,119 @@ export function Viewer({
       save(false);
     }
   }
-  return (
-    <div className="workspace">
-      <section className="viewer">
-        <div className="row">
-          <span className="file">
-            <ScanLine />
-            {id}
-          </span>
-          <div className="tabs">
-            {["Original", "Compare", "Heatmap"].map((v) => (
-              <button key={v} aria-pressed={v === mode} onClick={() => set(v)}>
-                {v}
-              </button>
-            ))}
-          </div>
+  const viewer = (
+    <section className="viewer">
+      <div className="row filebar">
+        <span className="file">
+          <Focus />
+          {id}
+        </span>
+        {!expanded && navigator}
+        <button
+          className="expand"
+          aria-label={expanded ? "Close expanded view" : "Expand image"}
+          onClick={() => expand(!expanded)}
+        >
+          {expanded ? <Shrink /> : <Expand />}
+        </button>
+      </div>
+      <div className="modes">
+        <div className="tabs">
+          {["Original", "Compare", "Heatmap"].map((v) => (
+            <button key={v} aria-pressed={v === mode} onClick={() => set(v)}>
+              {v === "Original" ? (
+                <ImageIcon />
+              ) : v === "Compare" ? (
+                <Columns2 />
+              ) : (
+                <Blend />
+              )}
+              {v}
+            </button>
+          ))}
         </div>
-        {r ? (
-          <>
+      </div>
+      {r ? (
+        <>
+          <div
+            className="stage"
+            onPointerDown={(e) => {
+              if (
+                zoom > 1 &&
+                e.target instanceof HTMLElement &&
+                e.target.tagName !== "INPUT"
+              ) {
+                drag.current = [e.clientX - offset[0], e.clientY - offset[1]];
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }
+            }}
+            onPointerMove={(e) => {
+              if (drag.current.length) {
+                const el = e.currentTarget;
+                pan(
+                  [e.clientX, e.clientY].map((v, i) => {
+                    const max =
+                      ((zoom - 1) * (i ? el.clientHeight : el.clientWidth)) / 2;
+                    return Math.max(-max, Math.min(max, v - drag.current[i]));
+                  }),
+                );
+              }
+            }}
+            onLostPointerCapture={() => (drag.current = [])}
+            style={{ touchAction: zoom > 1 ? "none" : "auto" }}
+          >
+            {mode === "Compare" && (
+              <div aria-hidden="true" className="labels">
+                {split > 20 && <span>Original</span>}
+                {split < 80 && <span className="camlabel">Grad-CAM</span>}
+              </div>
+            )}
             <div
-              className="stage"
-              onPointerDown={(e) => {
-                if (
-                  zoom > 1 &&
-                  e.target instanceof HTMLElement &&
-                  e.target.tagName !== "INPUT"
-                ) {
-                  drag.current = [e.clientX - offset[0], e.clientY - offset[1]];
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                }
+              className="photo"
+              style={{
+                aspectRatio: r.width + "/" + r.height,
+                maxWidth: "min(100%, " + (r.width / r.height) * 100 + "cqh)",
               }}
-              onPointerMove={(e) => {
-                if (drag.current.length) {
-                  const el = e.currentTarget;
-                  pan(
-                    [e.clientX, e.clientY].map((v, i) => {
-                      const max =
-                        ((zoom - 1) * (i ? el.clientHeight : el.clientWidth)) /
-                        2;
-                      return Math.max(-max, Math.min(max, v - drag.current[i]));
-                    }),
-                  );
-                }
-              }}
-              onLostPointerCapture={() => (drag.current = [])}
-              style={{ touchAction: zoom > 1 ? "none" : "auto" }}
             >
               <div
-                className="photo"
+                className="layer"
                 style={{
-                  aspectRatio: r.width + "/" + r.height,
-                  maxWidth: "min(100%, " + (r.width / r.height) * 100 + "cqh)",
+                  transform:
+                    "translate(" +
+                    offset[0] +
+                    "px," +
+                    offset[1] +
+                    "px) scale(" +
+                    zoom +
+                    ")",
                 }}
               >
-                <div
-                  className="layer"
+                <img
+                  ref={img}
+                  src={url}
+                  alt="Dermoscopic input"
+                  draggable="false"
+                />
+              </div>
+              <div
+                className="layer"
+                style={{
+                  clipPath:
+                    "inset(0 0 0 " +
+                    (mode === "Compare"
+                      ? split
+                      : mode === "Heatmap"
+                        ? 0
+                        : 100) +
+                    "%)",
+                }}
+              >
+                <canvas
+                  width="560"
+                  height="560"
+                  ref={canvas}
                   style={{
+                    opacity: opacity / 100,
                     transform:
                       "translate(" +
                       offset[0] +
@@ -261,134 +339,116 @@ export function Viewer({
                       zoom +
                       ")",
                   }}
-                >
-                  <img
-                    ref={img}
-                    src={url}
-                    alt="Dermoscopic input"
-                    draggable="false"
-                  />
-                </div>
-                <div
-                  className="layer"
-                  style={{
-                    clipPath:
-                      "inset(0 0 0 " +
-                      (mode === "Compare"
-                        ? split
-                        : mode === "Heatmap"
-                          ? 0
-                          : 100) +
-                      "%)",
-                  }}
-                >
-                  <canvas
-                    width="560"
-                    height="560"
-                    ref={canvas}
-                    style={{
-                      opacity: opacity / 100,
-                      transform:
-                        "translate(" +
-                        offset[0] +
-                        "px," +
-                        offset[1] +
-                        "px) scale(" +
-                        zoom +
-                        ")",
-                    }}
-                  />
-                </div>
-                {mode === "Compare" && (
-                  <>
-                    <div className="divider" style={{ left: split + "%" }}>
-                      <span>‹ ›</span>
-                    </div>
-                    <input
-                      type="range"
-                      className="wipe"
-                      aria-label="Compare original and heatmap"
-                      value={split}
-                      onChange={(e) => move(+e.target.value)}
-                    />
-                  </>
-                )}
-              </div>
-            </div>
-            <div className="row controls">
-              <label>
-                Opacity{" "}
-                <input
-                  type="range"
-                  aria-label="Heatmap opacity"
-                  disabled={mode === "Original"}
-                  value={opacity}
-                  onChange={(e) => blend(+e.target.value)}
                 />
-                {opacity}%
-              </label>
-              <div className="tools">
-                <button
-                  aria-label="Zoom out"
-                  disabled={zoom === 1}
-                  onClick={() => {
-                    scale(zoom - 0.5);
-                    pan([0, 0]);
-                  }}
-                >
-                  <Minus />
-                </button>
-                {zoom}×
-                <button
-                  aria-label="Zoom in"
-                  disabled={zoom === 3}
-                  onClick={() => scale(zoom + 0.5)}
-                >
-                  <Plus />
-                </button>
-                <button
-                  aria-label="Reset view"
-                  onClick={() => {
-                    pan([0, 0]);
-                    scale(1);
-                    move(50);
-                    blend(55);
-                  }}
-                >
-                  <RotateCcw />
-                </button>
               </div>
+              {mode === "Compare" && (
+                <>
+                  <div className="divider" style={{ left: split + "%" }}>
+                    <span>
+                      <Columns2 />
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    className="wipe"
+                    style={zoom === 1 ? { height: "100%", top: 0 } : undefined}
+                    aria-label="Compare original and heatmap"
+                    value={split}
+                    onChange={(e) => move(+e.target.value)}
+                  />
+                </>
+              )}
             </div>
-            <div className="row bottom">
-              <label>
-                Explain{" "}
-                <select
-                  value={target}
-                  onChange={(e) => choose(+e.target.value)}
-                >
-                  <option value="0">Negative class</option>
-                  <option value="1">Positive class</option>
-                </select>
-              </label>
-              <small>
-                Low <i className="gradient" /> High
-              </small>
-            </div>
-            <small>
-              {zoom > 1 ? "Drag the image away from the slider to pan. " : ""}
-              Warm colors show model influence for the selected class, not
-              disease location.
-            </small>
-          </>
-        ) : (
-          <div className="stage" role="status">
-            {error ? "Image unavailable" : "Preparing image…"}
           </div>
-        )}
-      </section>
+          <div className="row controls">
+            <label>
+              Opacity{" "}
+              <input
+                type="range"
+                aria-label="Heatmap opacity"
+                disabled={mode === "Original"}
+                value={opacity}
+                onChange={(e) => blend(+e.target.value)}
+              />
+              {opacity}%
+            </label>
+            <div className="tools">
+              <button
+                aria-label="Zoom out"
+                disabled={zoom === 1}
+                onClick={() => {
+                  scale(zoom - 0.5);
+                  pan([0, 0]);
+                }}
+              >
+                <Minus />
+              </button>
+              {zoom}×
+              <button
+                aria-label="Zoom in"
+                disabled={zoom === 3}
+                onClick={() => scale(zoom + 0.5)}
+              >
+                <Plus />
+              </button>
+              <button
+                aria-label="Reset view"
+                onClick={() => {
+                  pan([0, 0]);
+                  scale(1);
+                  move(50);
+                  blend(55);
+                }}
+              >
+                <RotateCcw />
+              </button>
+            </div>
+          </div>
+          <div className="row bottom">
+            <label>
+              Explain{" "}
+              <select value={target} onChange={(e) => choose(+e.target.value)}>
+                <option value="0">Negative class</option>
+                <option value="1">Positive class</option>
+              </select>
+            </label>
+            <small>
+              Low <i className="gradient" /> High
+            </small>
+          </div>
+          <small>
+            {zoom > 1 ? "Drag the image away from the slider to pan. " : ""}
+            Warm colors show model influence for the selected class, not disease
+            location.
+          </small>
+        </>
+      ) : (
+        <div className="stage" role="status">
+          {error ? "Image unavailable" : "Preparing image…"}
+        </div>
+      )}
+    </section>
+  );
+  return (
+    <div className="workspace">
+      {expanded ? (
+        <dialog
+          ref={modal}
+          className="focused"
+          aria-label="Expanded image viewer"
+          onCancel={() => expand(false)}
+        >
+          {viewer}
+        </dialog>
+      ) : (
+        viewer
+      )}
       <section className="result">
         <div className="row">
-          <h2>Model output</h2>
+          <h2>
+            <Activity />
+            Model output
+          </h2>
           <select
             aria-label="Checkpoint"
             value={m}
@@ -412,8 +472,13 @@ export function Viewer({
         {r && (
           <>
             <div className="readout">
-              <small>POSITIVE CLASS SCORE</small>
-              <div className="big">{r.score.toFixed(3)}</div>
+              <small>Positive class score</small>
+              <div className="scoreline">
+                <div className="big">{r.score.toFixed(3)}</div>
+                <span className="decision">
+                  {r.score >= r.threshold ? "Positive" : "Negative"} class
+                </span>
+              </div>
               <div className="meter">
                 <b style={{ width: r.score * 100 + "%" }} />
                 <i style={{ left: r.threshold * 100 + "%" }} />
@@ -432,12 +497,17 @@ export function Viewer({
                 {d.models.map((entry, i) => (
                   <div className="row compare" key={i}>
                     <span>{names[i]}</span>
+                    <span className="comparebar">
+                      <i
+                        style={{ width: entry.scores[item.index] * 100 + "%" }}
+                      />
+                    </span>
                     <strong>{entry.scores[item.index].toFixed(3)}</strong>
                   </div>
                 ))}
               </details>
             )}
-            <h3>{r.score >= r.threshold ? "Positive" : "Negative"} class</h3>
+
             <p>
               The score{" "}
               {r.score >= r.threshold ? "meets or exceeds" : "falls below"} the{" "}
@@ -459,7 +529,7 @@ export function Viewer({
               <div className="note">
                 {!reveal ? (
                   <button onClick={() => show(true)}>
-                    Reveal dataset label <ArrowUpRight />
+                    <Eye /> Reveal dataset label <ArrowUpRight />
                   </button>
                 ) : (
                   <>

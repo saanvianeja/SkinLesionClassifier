@@ -25,6 +25,18 @@ def check(browser, url, offline=False):
 
     page.locator("canvas").wait_for()
     assert page.locator(".layer img").evaluate("i => i.naturalWidth") > 0
+    original = page.locator(".file").inner_text()
+    btn("Next case").click()
+    assert page.locator(".file").inner_text() != original
+    btn("Previous case").click()
+    assert page.locator(".file").inner_text() == original
+    page.locator("canvas").wait_for()
+    btn("Expand image").click()
+    page.locator("dialog[open] canvas").wait_for()
+    page.get_by_label("Compare original and heatmap").press("ArrowRight")
+    assert page.get_by_label("Compare original and heatmap").input_value() == "51"
+    page.keyboard.press("Escape")
+    btn("Expand image").wait_for()
     btn("Dark mode").click()
     btn("Reveal dataset label").click()
     btn("Zoom in").click()
@@ -37,12 +49,19 @@ def check(browser, url, offline=False):
     assert pdf.value.path().read_bytes().startswith(b"%PDF")
     btn("Case library").click()
     assert page.locator(".gallery button").count() == 14
+    search = page.get_by_label("Search cases")
+    search.fill("Melanoma")
+    assert page.locator(".gallery button").count() == 2
+    search.fill("no such case")
+    btn("Clear filters").click()
     btn("False negative").click()
     assert page.locator(".gallery button").count() == 3
     page.locator(".gallery button").first.click()
     btn("Model lab").click()
     page.get_by_label("Experimental threshold").press("ArrowRight")
     page.get_by_text("0.30", exact=True).wait_for()
+    page.get_by_text("View confusion matrix").click()
+    assert page.locator(".distribution div").count() == 4
     page.get_by_text("ConvNeXt Tiny").wait_for()
     page.get_by_text("Upload checks and stability").wait_for()
     btn("Learn").click()
@@ -60,6 +79,14 @@ def check(browser, url, offline=False):
         btn("Analyze image").click()
         page.get_by_text("Basic quality checks passed", exact=False).wait_for()
         btn("Clear upload").click()
+    for width in (320, 375, 740, 991, 1140, 1280):
+        page.set_viewport_size({"width": width, "height": 812})
+        toolbar = page.locator(".navigator").bounding_box()
+        modes = page.locator(".modes").bounding_box()
+        assert (
+            toolbar["y"] + toolbar["height"] <= modes["y"]
+            or toolbar["x"] + toolbar["width"] <= modes["x"]
+        )
     page.set_viewport_size({"width": 375, "height": 812})
     for name in ("Analyze", "Model lab", "Case library", "Learn"):
         btn(name).click()

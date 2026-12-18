@@ -1,6 +1,6 @@
 # DermaLens · Skin Lesion Classifier
 
-Explore a dermoscopy model through 14 worked examples, including errors from every original HAM10000 category. Drag the comparison slider, change the explained class, try a quiz or explore how a threshold changes false alarms and misses.
+Explore a dermoscopy model through 14 worked examples, including errors from every original HAM10000 category. Search by label or image ID, then use the arrows to move between cases. Expand the viewer to inspect the original and Grad-CAM overlay together. Press Escape to return. In Model Lab, move the threshold to see how many false alarms and misses the model produces. The Learn tab includes a quiz.
 
 **Educational use only.** The model cannot diagnose a condition or estimate an individual's cancer risk. Keep identifiable images and phone photos out of this application.
 
