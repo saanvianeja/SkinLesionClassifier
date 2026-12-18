@@ -1,0 +1,28 @@
+{
+  "name": "web",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "tsc --noEmit && vite build --base=./",
+    "dev": "vite",
+    "offline": "vite build --mode offline"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

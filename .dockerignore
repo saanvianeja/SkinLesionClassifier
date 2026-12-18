@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!skinlesion/
+!artifacts/
+!web/
+web/dist
+web/offline
+web/node_modules
+**/__pycache__

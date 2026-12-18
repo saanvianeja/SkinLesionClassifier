@@ -1,16 +1,59 @@
-# Skin Lesion Classifier
+# DermaLens · Skin Lesion Classifier
 
-Educational binary classification of HAM10000 dermoscopic images using **PyTorch**, **MobileNetV2** transfer learning, **Grad-CAM**, and a **Streamlit** demo.
+Explore a dermoscopy model through 14 worked examples, including errors from every original HAM10000 category. Search by label or image ID, then use the arrows to move between cases. Expand the viewer to inspect the original and Grad-CAM overlay together. Press Escape to return. In Model Lab, move the threshold to see how many false alarms and misses the model produces. The Learn tab includes a quiz.
 
-This is a computer-vision / ML portfolio project, **not a medical device**. It does not diagnose melanoma or any other disease.
+**Educational use only.** The model cannot diagnose a condition or estimate an individual's cancer risk. Keep identifiable images and phone photos out of this application.
 
-## Demo
+![DermaLens image viewer with the original and attribution overlay for a gallery case](docs/images/dermalens.png)
 
-Streamlit app (local): `streamlit run streamlit_app.py`
+*Image ISIC_0030623 © MILK study team via ISIC, CC BY-NC. Grad-CAM overlay added.*
 
-Deployed URL: _not published yet_
+## Start locally
 
-## Overview
+With Python 3.13 and Node 24 or newer installed, run these commands from the repository root.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+(cd web && npm ci && npm run build)
+python -m uvicorn skinlesion.api:app --port 8765 --no-access-log
+```
+
+Open [DermaLens locally](http://127.0.0.1:8765/). Both MobileNetV2 checkpoints, the upload reference and the gallery are included. No dataset download is needed. On Windows activate the environment with `.venv\Scripts\activate` and run the npm commands inside the web directory.
+
+**Offline gallery.** Run `cd web && npm ci && npm run offline` to build a single file at `web/offline/index.html`. Open it directly in a browser. It includes both precomputed explanations per case, the quiz, dashboard and PDF export. Local image analysis requires the Python server.
+
+**Docker.** Run `docker build -t dermalens .` then `docker run --rm -p 127.0.0.1:8765:8501 dermalens`. The lightweight Streamlit viewer is also available via `streamlit run streamlit_app.py`.
+
+## What the lab measures
+
+| Evaluation | Images | ROC-AUC | Interpretation |
+|---|---:|---:|---|
+| Frozen MobileNetV2 | 1,500 | 0.879 | New validation run |
+| Fine-tuned MobileNetV2 | 1,500 | 0.919 | New validation run |
+| Fine-tuned MobileNetV2 | 1,505 | 0.896 | Original held-out test report |
+| Fine-tuned MobileNetV2 | 300 | 0.786 | Exploratory Barcelona subset, different label mix |
+
+The new run uses ISIC Archive JPEGs downloaded by validation ID. Its AUC differs slightly from the historical best validation AUC of 0.922. The exact cause is unverified. The original test images were not fetched or rescored for this update. The interactive threshold and subgroup selectors apply to validation data only.
+
+Read [experiment details and reproduction steps](docs/experiments.md) for the additional binary and seven-class probes, similarity check, stability warnings, data credits and limitations.
+
+## Privacy and operation
+
+Uploads are decoded in memory on the server. The app writes no upload files, uses no external inference service and logs model index and timing only for successful analysis. Browser memory holds the selected file until it is cleared, replaced or the tab closes. Downloaded reports contain the image. Use only de-identified, permitted dermoscopic images. The server is designed for local use. It does not include user authentication, HTTPS termination or an internet-facing rate limiter.
+
+## Verification
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+(cd web && npm ci && npm run build && npm run offline)
+python -m playwright install chromium
+python tests/browser.py
+```
+
+## Original model study
 
 This project investigates binary classification of HAM10000 dermoscopic lesion images with transfer learning. A pretrained MobileNetV2 is adapted to a project-defined benign vs positive class, an operating threshold is chosen on **validation only**, and a single locked held-out **test** evaluation is reported. Grad-CAM provides a spatial visualization of regions that influenced the displayed class output.
 
@@ -34,7 +77,7 @@ Test set: **1,505** images (**288** malignant / positive, **1,217** benign).
 
 Confusion matrix: TN 925, FP 292, FN 50, TP 238.
 
-95% bootstrap CIs (1,000 resamples, seed 42): ROC-AUC **0.877–0.913**; sensitivity **0.782–0.867**; specificity **0.736–0.784**.
+Historical image-level 95% bootstrap CIs (1,000 resamples, seed 42): ROC-AUC **0.877–0.913**; sensitivity **0.782–0.867**; specificity **0.736–0.784**.
 
 These are experiment metrics on HAM10000, not clinical performance.
 
@@ -117,48 +160,6 @@ Grad-CAM highlights spatial regions that influenced a **selected class output** 
 
 ![Grad-CAM example](docs/images/gradcam_example.png)
 
-## Running Locally
-
-From the `SkinLesionClassifier/` directory:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-streamlit run streamlit_app.py
-```
-
-The demo expects `artifacts/mobilenetv2_finetuned.pth`. Cloning without that checkpoint is not enough to run inference. HAM10000 is not in Git; place it at `data/ham10000/` to retrain.
-
-Optional Docker (Streamlit on port 8501):
-
-```bash
-docker build -t skin-lesion-classifier .
-docker run -p 8501:8501 skin-lesion-classifier
-```
-
-## Project Structure
-
-```
-SkinLesionClassifier/
-├── streamlit_app.py          # Streamlit UI
-├── skinlesion/
-│   ├── ui.py                 # presentation helpers / CSS
-│   ├── inference.py          # threshold 0.29 prediction
-│   ├── gradcam.py
-│   ├── model.py
-│   ├── train.py
-│   ├── threshold.py          # validation-only threshold analysis
-│   ├── final_test.py         # locked held-out evaluation
-│   └── ...
-├── artifacts/                # checkpoints (finetuned weights required for the demo)
-├── data/splits/              # lesion-level CSV manifests
-├── docs/images/              # README / app figures
-├── requirements.txt
-├── Dockerfile
-└── README.md
-```
-
 ## Limitations
 
 - Binary reduction of a seven-class dataset; experimental class mapping (including `akiec`).
@@ -173,4 +174,4 @@ SkinLesionClassifier/
 
 This application is a machine-learning portfolio project and is **not a medical device**. Predictions should not be used for diagnosis, treatment, or clinical decision-making. Consult a qualified healthcare professional for medical concerns.
 
-HAM10000 has its own data terms.
+See the [ISIC Challenge data terms](https://challenge.isic-archive.com/data/).
