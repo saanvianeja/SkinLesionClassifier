@@ -24,3 +24,7 @@ uploads/
 .idea/
 .vscode/
 .torch/
+
+web/node_modules/
+web/dist/
+.pytest_cache/
