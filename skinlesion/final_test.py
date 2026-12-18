@@ -1,6 +1,6 @@
 """ONE-SHOT held-out test evaluation. Reporting only. Threshold is locked.
 
-    python -m skinlesion.final_test
+python -m skinlesion.final_test
 """
 
 from __future__ import annotations
@@ -14,7 +14,13 @@ from sklearn.metrics import roc_auc_score
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from skinlesion.config import FINETUNED_PATH, OUTPUTS_DIR, SEED, SPLITS_DIR
+from skinlesion.config import (
+    DECISION_THRESHOLD,
+    FINETUNED_PATH,
+    OUTPUTS_DIR,
+    SEED,
+    SPLITS_DIR,
+)
 from skinlesion.dataset import HAM10000Dataset
 from skinlesion.device import select_device
 from skinlesion.metrics import plot_confusion_matrix, plot_roc, save_json
@@ -23,7 +29,7 @@ from skinlesion.seed import dataloader_generator, seed_worker, set_seed
 from skinlesion.transforms import eval_transforms
 
 LOCKED_CHECKPOINT = FINETUNED_PATH
-LOCKED_THRESHOLD = 0.29
+LOCKED_THRESHOLD = DECISION_THRESHOLD
 TEST_CSV = SPLITS_DIR / "test.csv"
 OUT_DIR = OUTPUTS_DIR / "finetune" / "test"
 N_BOOTSTRAP = 1000
@@ -60,12 +66,16 @@ def _point_metrics(y_true, y_score, threshold: float) -> dict:
     }
 
 
-def _bootstrap_ci(y_true, y_score, threshold: float, n_boot: int, seed: int) -> dict:
+def _bootstrap_ci(
+    y_true, y_score, threshold: float, n_boot: int, seed: int, lesion_ids
+) -> dict:
     rng = np.random.default_rng(seed)
-    n = len(y_true)
+    groups = pd.Series(np.arange(len(y_true))).groupby(np.asarray(lesion_ids)).indices
+    clusters = list(groups.values())
+    n = len(clusters)
     aucs, senss, specs = [], [], []
     for _ in range(n_boot):
-        idx = rng.integers(0, n, size=n)
+        idx = np.concatenate([clusters[i] for i in rng.integers(0, n, size=n)])
         yt, ys = y_true[idx], y_score[idx]
         if len(np.unique(yt)) < 2:
             continue
@@ -89,6 +99,7 @@ def _bootstrap_ci(y_true, y_score, threshold: float, n_boot: int, seed: int) -> 
         "specificity": ci(specs),
         "n_bootstrap_requested": n_boot,
         "bootstrap_seed": seed,
+        "unit": "lesion",
     }
 
 
@@ -125,7 +136,14 @@ def main():
 
     point = _point_metrics(y_true, y_score, LOCKED_THRESHOLD)
     y_pred = point.pop("pred_label")
-    ci = _bootstrap_ci(y_true, y_score, LOCKED_THRESHOLD, N_BOOTSTRAP, BOOTSTRAP_SEED)
+    ci = _bootstrap_ci(
+        y_true,
+        y_score,
+        LOCKED_THRESHOLD,
+        N_BOOTSTRAP,
+        BOOTSTRAP_SEED,
+        meta["lesion_id"],
+    )
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     preds = pd.DataFrame(
@@ -156,12 +174,16 @@ def main():
         "threshold_unchanged": True,
     }
     save_json(report, OUT_DIR / "final_test_metrics.json")
-    plot_confusion_matrix(point["confusion_matrix"], OUT_DIR / "final_test_confusion_matrix.png")
+    plot_confusion_matrix(
+        point["confusion_matrix"], OUT_DIR / "final_test_confusion_matrix.png"
+    )
     plot_roc(y_true, y_score, OUT_DIR / "final_test_roc_curve.png", point["roc_auc"])
 
     cm = point["confusion_matrix"]
     print("FINAL TEST")
-    print(f"n={report['n_images']} benign={report['n_benign']} malignant={report['n_malignant']}")
+    print(
+        f"n={report['n_images']} benign={report['n_benign']} malignant={report['n_malignant']}"
+    )
     print(
         f"auc={point['roc_auc']:.4f} acc={point['accuracy']:.4f} bal_acc={point['balanced_accuracy']:.4f} "
         f"sens={point['sensitivity']:.4f} spec={point['specificity']:.4f} "
